@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <title>Quét Barcode</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <!-- Thư viện quét barcode (ZXing) -->
+  <script src="https://unpkg.com/@zxing/library@latest"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: Arial, sans-serif;
+      margin: 0;
+      padding: 0;
+      background: #0f172a;
+      color: #e5e7eb;
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+    }
+
+    header {
+      padding: 12px 16px;
+      text-align: center;
+      background: #111827;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.4);
+    }
+
+    header h1 {
+      font-size: 1.2rem;
+      margin: 0;
+      color: #38bdf8;
+    }
+
+    main {
+      padding: 12px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      max-width: 600px;
+      margin: 0 auto;
+      width: 100%;
+    }
+
+    #video-container {
+      position: relative;
+      width: 100%;
+      margin: 0 auto;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 2px solid #38bdf8;
+    }
+
+    video {
+      width: 100%;
+      height: auto;
+      background: #000;
+    }
+
+    /* Khung ngắm */
+    .frame {
+      position: absolute;
+      border: 2px solid rgba(56, 189, 248, 0.9);
+      border-radius: 8px;
+      top: 15%;
+      left: 10%;
+      width: 80%;
+      height: 70%;
+      box-shadow: 0 0 20px rgba(56, 189, 248, 0.5);
+      pointer-events: none;
+    }
+
+    #status {
+      text-align: center;
+      font-size: 0.95rem;
+      margin-top: 6px;
+      color: #a5b4fc;
+    }
+
+    #result-box {
+      background: #111827;
+      border-radius: 10px;
+      padding: 10px 12px;
+      border: 1px solid #4b5563;
+    }
+
+    #result-title {
+      font-size: 0.9rem;
+      color: #9ca3af;
+      margin-bottom: 4px;
+    }
+
+    #result {
+      font-size: 1.05rem;
+      font-weight: 600;
+      word-break: break-all;
+      color: #22c55e;
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 8px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      flex: 1;
+      min-width: 120px;
+      padding: 10px;
+      border-radius: 999px;
+      border: none;
+      font-size: 0.95rem;
+      cursor: pointer;
+      font-weight: 600;
+    }
+
+    #startBtn {
+      background: #22c55e;
+      color: #022c22;
+    }
+
+    #stopBtn {
+      background: #ef4444;
+      color: #fef2f2;
+    }
+
+    #copyBtn {
+      background: #38bdf8;
+      color: #0b1120;
+    }
+
+    #printBtn {
+      background: #facc15;
+      color: #422006;
+      margin-top: 8px;
+      width: 100%;
+      border-radius: 999px;
+    }
+
+    button:active {
+      transform: scale(0.97);
+    }
+
+    /* Hộp lịch sử mã đã quét */
+    #history-box {
+      background: #020617;
+      border-radius: 10px;
+      padding: 10px 12px;
+      border: 1px solid #4b5563;
+    }
+
+    #history-title {
+      font-size: 0.95rem;
+      color: #9ca3af;
+      margin-bottom: 6px;
+      font-weight: 600;
+    }
+
+    #historyList {
+      list-style: none;
+      padding-left: 0;
+      margin: 0;
+      max-height: 200px;
+      overflow-y: auto;
+      font-size: 0.95rem;
+    }
+
+    #historyList li {
+      padding: 4px 0;
+      border-bottom: 1px dashed #374151;
+      word-break: break-all;
+    }
+
+    #historyList li:last-child {
+      border-bottom: none;
+    }
+
+    footer {
+      text-align: center;
+      font-size: 0.8rem;
+      padding: 8px;
+      color: #6b7280;
+    }
+
+    /* Khi in: ẩn camera, nút, chỉ in danh sách mã */
+    @media print {
+      header,
+      #video-container,
+      #status,
+      #result-box,
+      #printBtn {
+        display: none !important;
+      }
+
+      body {
+        background: #ffffff;
+        color: #000000;
+      }
+
+      #history-box {
+        border: none;
+        padding: 0;
+      }
+
+      #history-title {
+        font-size: 1.2rem;
+        margin-bottom: 8px;
+      }
+
+      #historyList li {
+        border-bottom: 1px solid #000;
+      }
+
+      footer {
+        display: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>📚 Quét Barcode</h1>
+  </header>
+
+  <main>
+    <div id="video-container">
+      <video id="video" playsinline></video>
+      <div class="frame"></div>
+    </div>
+
+    <div id="status">Nhấn "Bắt đầu quét" và cho mã vạch vào khung.</div>
+
+    <div id="result-box">
+      <div id="result-title">Mã vừa quét được:</div>
+      <div id="result">Chưa có mã nào.</div>
+
+      <div class="btn-row">
+        <button id="startBtn">▶️ Bắt đầu quét</button>
+        <button id="stopBtn">⏹ Dừng</button>
+        <button id="copyBtn">📋 Copy mã</button>
+      </div>
+    </div>
+
+    <!-- Lịch sử mã đã quét + nút in -->
+    <div id="history-box">
+      <div id="history-title">Lịch sử mã đã quét:</div>
+      <ul id="historyList">
+        <!-- Mã sẽ được thêm vào đây bằng JS -->
+      </ul>
+      <button id="printBtn">🖨️ In danh sách mã</button>
+    </div>
+  </main>
+
+  <footer>
+    Hoạt động tốt trên trình duyệt di động (HTTPS)
+  </footer>
+
+  <script>
+    const codeReader = new ZXing.BrowserMultiFormatReader();
+    const video = document.getElementById("video");
+    const statusEl = document.getElementById("status");
+    const resultEl = document.getElementById("result");
+    const startBtn = document.getElementById("startBtn");
+    const stopBtn = document.getElementById("stopBtn");
+    const copyBtn = document.getElementById("copyBtn");
+    const historyList = document.getElementById("historyList");
+    const printBtn = document.getElementById("printBtn");
+
+    let currentStream = null;
+    let scanning = false;
+    let scannedHistory = []; // Lưu danh sách mã đã quét
+
+    async function startScan() {
+      try {
+        if (scanning) return;
+
+        scanning = true;
+        statusEl.textContent = "Đang mở camera...";
+
+        // Tắt stream cũ nếu có
+        if (currentStream) {
+          currentStream.getTracks().forEach(t => t.stop());
+          currentStream = null;
+        }
+
+        // Đọc danh sách camera
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const videoDevices = devices.filter(d => d.kind === "videoinput");
+
+        // Cố gắng chọn camera sau (nếu có)
+        let backCameraId = videoDevices[0]?.deviceId;
+        const backCam = videoDevices.find(d =>
+          d.label.toLowerCase().includes("back") ||
+          d.label.toLowerCase().includes("rear")
+        );
+        if (backCam) backCameraId = backCam.deviceId;
+
+        const constraints = {
+          video: {
+            deviceId: backCameraId ? { exact: backCameraId } : undefined,
+            facingMode: backCameraId ? undefined : { ideal: "environment" }
+          },
+          audio: false
+        };
+
+        const stream = await navigator.mediaDevices.getUserMedia(constraints);
+        currentStream = stream;
+        video.srcObject = stream;
+        await video.play();
+
+        statusEl.textContent = "Đang quét... Đưa mã vạch vào giữa khung.";
+
+        // Bắt đầu giải mã liên tục
+        codeReader.decodeFromVideoDevice(
+          backCameraId || null,
+          "video",
+          (result, err) => {
+            if (result) {
+              const code = result.text;
+              resultEl.textContent = code;
+              statusEl.textContent = "Đã đọc được mã ✔";
+
+              // Lưu vào lịch sử nếu chưa có
+              if (!scannedHistory.includes(code)) {
+                scannedHistory.push(code);
+              }
+              renderHistory();
+            }
+          }
+        );
+      } catch (err) {
+        console.error(err);
+        scanning = false;
+        statusEl.textContent = "Không mở được camera. Hãy kiểm tra quyền truy cập hoặc dùng HTTPS.";
+      }
+    }
+
+    function stopScan() {
+      scanning = false;
+      codeReader.reset();
+
+      if (currentStream) {
+        currentStream.getTracks().forEach(t => t.stop());
+        currentStream = null;
+      }
+      statusEl.textContent = "Đã dừng quét.";
+    }
+
+    async function copyResult() {
+      const text = resultEl.textContent.trim();
+      if (!text || text === "Chưa có mã nào.") {
+        alert("Chưa có mã để copy.");
+        return;
+      }
+      try {
+        await navigator.clipboard.writeText(text);
+        alert("Đã copy: " + text);
+      } catch (e) {
+        alert("Trình duyệt không cho phép copy tự động. Hãy giữ để chọn và copy thủ công.");
+      }
+    }
+
+    function renderHistory() {
+      historyList.innerHTML = "";
+      if (scannedHistory.length === 0) {
+        const li = document.createElement("li");
+        li.textContent = "Chưa có mã nào.";
+        historyList.appendChild(li);
+        return;
+      }
+
+      scannedHistory.forEach((code, index) => {
+        const li = document.createElement("li");
+        li.textContent = (index + 1) + ". " + code;
+        historyList.appendChild(li);
+      });
+    }
+
+    function printHistory() {
+      if (scannedHistory.length === 0) {
+        alert("Chưa có mã nào để in.");
+        return;
+      }
+      window.print(); // Mở hộp thoại in của trình duyệt
+    }
+
+    startBtn.addEventListener("click", startScan);
+    stopBtn.addEventListener("click", stopScan);
+    copyBtn.addEventListener("click", copyResult);
+    printBtn.addEventListener("click", printHistory);
+
+    // Dừng camera khi rời trang
+    window.addEventListener("beforeunload", () => {
+      stopScan();
+    });
+
+    // Khởi tạo lịch sử ban đầu
+    renderHistory();
+  </script>
+</body>
+</html>
